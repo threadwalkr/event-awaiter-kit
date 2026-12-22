@@ -11,15 +11,15 @@ namespace EventAwaiterKit
             Func<Action<TResult>, THandler> createHandler, TResult timeoutResult,
             TimeSpan timeout, CancellationToken cancellationToken)
         {
-            // Return validation failures through the task, as the original async API did.
+            // Validation faults the returned task before any subscription attempt.
             if (addHandler == null)
                 return Task.FromException<TResult>(new ArgumentNullException(nameof(addHandler)));
             if (removeHandler == null)
                 return Task.FromException<TResult>(new ArgumentNullException(nameof(removeHandler)));
-            if (timeout != Timeout.InfiniteTimeSpan &&
-                (timeout < TimeSpan.Zero || timeout > TimeSpan.FromMilliseconds(int.MaxValue)))
-                return Task.FromException<TResult>(new ArgumentOutOfRangeException(nameof(timeout),
-                    "Timeout must be infinite or between zero and Int32.MaxValue milliseconds."));
+
+            if (timeout != Timeout.InfiniteTimeSpan && (timeout < TimeSpan.Zero || timeout > TimeSpan.FromMilliseconds(int.MaxValue)))
+                return Task.FromException<TResult>(new ArgumentOutOfRangeException(nameof(timeout), "Timeout must be infinite or between zero and Int32.MaxValue milliseconds."));
+
             if (cancellationToken.IsCancellationRequested)
                 return Task.FromCanceled<TResult>(cancellationToken);
             if (timeout == TimeSpan.Zero)
@@ -29,19 +29,20 @@ namespace EventAwaiterKit
             var signal = new TaskCompletionSource<Outcome<TResult>>(TaskCreationOptions.RunContinuationsAsynchronously);
             var completion = new TaskCompletionSource<TResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             var handler = createHandler(value => signal.TrySetResult(new Outcome<TResult>(value, false)));
+
             Timer timer = null;
             CancellationTokenRegistration registration = default;
+
             Exception subscriptionError = null;
             var attemptedSubscription = false;
 
             try
             {
                 // These callbacks never invoke accessors or wait for cleanup.
-                registration = cancellationToken.Register(() =>
-                    signal.TrySetResult(new Outcome<TResult>(default, true)), useSynchronizationContext: false);
+                registration = cancellationToken.Register(() => signal.TrySetResult(new Outcome<TResult>(default, true)), useSynchronizationContext: false);
+
                 if (timeout != Timeout.InfiniteTimeSpan)
-                    timer = new Timer(_ => signal.TrySetResult(new Outcome<TResult>(timeoutResult, false)),
-                        null, timeout, Timeout.InfiniteTimeSpan);
+                    timer = new Timer(_ => signal.TrySetResult(new Outcome<TResult>(timeoutResult, false)), null, timeout, Timeout.InfiniteTimeSpan);
 
                 attemptedSubscription = true;
                 addHandler(handler);
@@ -61,6 +62,7 @@ namespace EventAwaiterKit
                 try
                 {
                     var outcome = default(Outcome<TResult>);
+
                     try
                     {
                         if (subscriptionError == null)
@@ -73,10 +75,17 @@ namespace EventAwaiterKit
                     }
 
                     Exception cleanupError = null;
+
                     if (attemptedSubscription)
                     {
-                        try { await RemoveAsync(() => removeHandler(handler), context).ConfigureAwait(false); }
-                        catch (Exception ex) { cleanupError = ex; }
+                        try
+                        {
+                            await RemoveAsync(() => removeHandler(handler), context).ConfigureAwait(false);
+                        }
+                        catch (Exception ex)
+                        {
+                            cleanupError = ex;
+                        }
                     }
 
                     if (subscriptionError != null && cleanupError != null)
@@ -104,6 +113,7 @@ namespace EventAwaiterKit
             {
                 if (Interlocked.Exchange(ref invoked, 1) != 0)
                     return;
+
                 try
                 {
                     remove();
@@ -116,10 +126,15 @@ namespace EventAwaiterKit
             }
 
             if (context == null || ReferenceEquals(context, SynchronizationContext.Current))
+            {
                 Invoke(null);
+            }
             else
             {
-                try { context.Post(Invoke, null); }
+                try
+                {
+                    context.Post(Invoke, null);
+                }
                 catch (Exception ex)
                 {
                     // Suppress a queued callback if Post enqueued it and then threw.
@@ -133,9 +148,14 @@ namespace EventAwaiterKit
 
         private readonly struct Outcome<T>
         {
-            internal Outcome(T value, bool canceled) { Value = value; Canceled = canceled; }
             internal T Value { get; }
             internal bool Canceled { get; }
+
+            internal Outcome(T value, bool canceled)
+            {
+                Value = value;
+                Canceled = canceled;
+            }
         }
     }
 }

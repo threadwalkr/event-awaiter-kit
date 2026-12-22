@@ -10,11 +10,6 @@ public sealed class EventAwaiterTests
 {
     private sealed class ActionEventSource
     {
-        private Action? _handlers;
-
-        public int AddCount { get; private set; }
-        public int RemoveCount { get; private set; }
-
         public event Action Fired
         {
             add
@@ -29,18 +24,17 @@ public sealed class EventAwaiterTests
             }
         }
 
+        public int AddCount { get; private set; }
+        public int RemoveCount { get; private set; }
+
+        private Action? _handlers;
         public bool HasSubscribers => _handlers != null;
 
-        public void Raise() => _handlers?.Invoke();
+        public void OnFired() => _handlers?.Invoke();
     }
 
     private sealed class EventHandlerSource
     {
-        private EventHandler? _handlers;
-
-        public int AddCount { get; private set; }
-        public int RemoveCount { get; private set; }
-
         public event EventHandler Fired
         {
             add
@@ -55,9 +49,13 @@ public sealed class EventAwaiterTests
             }
         }
 
+        public int AddCount { get; private set; }
+        public int RemoveCount { get; private set; }
+
+        private EventHandler? _handlers;
         public bool HasSubscribers => _handlers != null;
 
-        public void Raise() => _handlers?.Invoke(this, EventArgs.Empty);
+        public void OnFired() => _handlers?.Invoke(this, EventArgs.Empty);
     }
 
     [TestMethod]
@@ -65,18 +63,14 @@ public sealed class EventAwaiterTests
     {
         var source = new ActionEventSource();
 
-        var task = EventAwaiter.WaitForEventAsync(
-            h => source.Fired += h,
-            h => source.Fired -= h,
-            TimeSpan.FromSeconds(1));
-
+        var task = EventAwaiter.WaitForEventAsync(h => source.Fired += h, h => source.Fired -= h, TimeSpan.FromSeconds(1));
         Assert.IsTrue(source.HasSubscribers);
 
-        source.Raise();
+        source.OnFired();
 
         var result = await task;
-
         Assert.IsTrue(result);
+
         Assert.IsFalse(source.HasSubscribers);
         Assert.IsGreaterThanOrEqualTo(1, source.AddCount);
         Assert.IsGreaterThanOrEqualTo(1, source.RemoveCount);
@@ -87,12 +81,9 @@ public sealed class EventAwaiterTests
     {
         var source = new ActionEventSource();
 
-        var result = await EventAwaiter.WaitForEventAsync(
-            h => source.Fired += h,
-            h => source.Fired -= h,
-            TimeSpan.FromMilliseconds(150));
-
+        var result = await EventAwaiter.WaitForEventAsync(h => source.Fired += h, h => source.Fired -= h, TimeSpan.FromMilliseconds(150));
         Assert.IsFalse(result);
+
         Assert.IsFalse(source.HasSubscribers);
         Assert.IsGreaterThanOrEqualTo(1, source.AddCount);
         Assert.IsGreaterThanOrEqualTo(1, source.RemoveCount);
@@ -104,15 +95,12 @@ public sealed class EventAwaiterTests
         var source = new ActionEventSource();
         using var cts = new CancellationTokenSource();
 
-        var task = EventAwaiter.WaitForEventAsync(
-            h => source.Fired += h,
-            h => source.Fired -= h,
-            TimeSpan.FromSeconds(1),
-            cts.Token);
+        var task = EventAwaiter.WaitForEventAsync(h => source.Fired += h, h => source.Fired -= h, TimeSpan.FromSeconds(1), cts.Token);
 
         cts.Cancel();
-        
+
         await Assert.ThrowsAsync<OperationCanceledException>(() => task);
+
         Assert.IsFalse(source.HasSubscribers);
     }
 
@@ -121,10 +109,7 @@ public sealed class EventAwaiterTests
     {
         var removeCount = 0;
 
-        await Assert.ThrowsAsync<ArgumentNullException>(() => EventAwaiter.WaitForEventAsync(
-            (Action<Action>)null!,
-            h => { removeCount++; },
-            TimeSpan.FromSeconds(1)));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => EventAwaiter.WaitForEventAsync((Action<Action>)null!, _ => removeCount++, TimeSpan.FromSeconds(1)));
 
         Assert.AreEqual(0, removeCount);
     }
@@ -134,10 +119,7 @@ public sealed class EventAwaiterTests
     {
         var addCount = 0;
 
-        await Assert.ThrowsAsync<ArgumentNullException>(() => EventAwaiter.WaitForEventAsync(
-            h => { addCount++; },
-            (Action<Action>)null!,
-            TimeSpan.FromSeconds(1)));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => EventAwaiter.WaitForEventAsync(_ => addCount++, (Action<Action>)null!, TimeSpan.FromSeconds(1)));
 
         Assert.AreEqual(0, addCount);
     }
@@ -148,10 +130,8 @@ public sealed class EventAwaiterTests
         var addCount = 0;
         var removeCount = 0;
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => EventAwaiter.WaitForEventAsync(
-            (Action<Action>)(h => { addCount++; }),
-            (Action<Action>)(h => { removeCount++; }),
-            TimeSpan.FromMilliseconds(-2)));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            EventAwaiter.WaitForEventAsync((Action _) => addCount++, (Action _) => removeCount++, TimeSpan.FromMilliseconds(-2)));
 
         Assert.AreEqual(0, addCount);
         Assert.AreEqual(0, removeCount);
@@ -162,12 +142,9 @@ public sealed class EventAwaiterTests
     {
         var source = new ActionEventSource();
 
-        var result = await EventAwaiter.WaitForEventAsync(
-            h => source.Fired += h,
-            h => source.Fired -= h,
-            TimeSpan.Zero);
-
+        var result = await EventAwaiter.WaitForEventAsync(h => source.Fired += h, h => source.Fired -= h, TimeSpan.Zero);
         Assert.IsFalse(result);
+
         Assert.IsFalse(source.HasSubscribers);
     }
 
@@ -178,11 +155,7 @@ public sealed class EventAwaiterTests
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => EventAwaiter.WaitForEventAsync(
-            h => source.Fired += h,
-            h => source.Fired -= h,
-            TimeSpan.FromSeconds(1),
-            cts.Token));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => EventAwaiter.WaitForEventAsync(h => source.Fired += h, h => source.Fired -= h, TimeSpan.FromSeconds(1), cts.Token));
 
         Assert.AreEqual(0, source.AddCount);
         Assert.AreEqual(0, source.RemoveCount);
@@ -194,18 +167,14 @@ public sealed class EventAwaiterTests
     {
         var source = new EventHandlerSource();
 
-        var task = EventAwaiter.WaitForEventAsync(
-            h => source.Fired += h,
-            h => source.Fired -= h,
-            TimeSpan.FromSeconds(1));
-
+        var task = EventAwaiter.WaitForEventAsync(h => source.Fired += h, h => source.Fired -= h, TimeSpan.FromSeconds(1));
         Assert.IsTrue(source.HasSubscribers);
 
-        source.Raise();
+        source.OnFired();
 
         var result = await task;
-
         Assert.IsTrue(result);
+
         Assert.IsFalse(source.HasSubscribers);
         Assert.IsGreaterThanOrEqualTo(1, source.AddCount);
         Assert.IsGreaterThanOrEqualTo(1, source.RemoveCount);
@@ -216,12 +185,9 @@ public sealed class EventAwaiterTests
     {
         var source = new EventHandlerSource();
 
-        var result = await EventAwaiter.WaitForEventAsync(
-            h => source.Fired += h,
-            h => source.Fired -= h,
-            TimeSpan.FromMilliseconds(150));
-
+        var result = await EventAwaiter.WaitForEventAsync(h => source.Fired += h, h => source.Fired -= h, TimeSpan.FromMilliseconds(150));
         Assert.IsFalse(result);
+
         Assert.IsFalse(source.HasSubscribers);
         Assert.IsGreaterThanOrEqualTo(1, source.AddCount);
         Assert.IsGreaterThanOrEqualTo(1, source.RemoveCount);
@@ -233,15 +199,12 @@ public sealed class EventAwaiterTests
         var source = new EventHandlerSource();
         using var cts = new CancellationTokenSource();
 
-        var task = EventAwaiter.WaitForEventAsync(
-            h => source.Fired += h,
-            h => source.Fired -= h,
-            TimeSpan.FromSeconds(1),
-            cts.Token);
+        var task = EventAwaiter.WaitForEventAsync(h => source.Fired += h, h => source.Fired -= h, TimeSpan.FromSeconds(1), cts.Token);
 
         cts.Cancel();
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => task); 
+        await Assert.ThrowsAsync<OperationCanceledException>(() => task);
+
         Assert.IsFalse(source.HasSubscribers);
     }
 
@@ -250,10 +213,7 @@ public sealed class EventAwaiterTests
     {
         var removeCount = 0;
 
-        await Assert.ThrowsAsync<ArgumentNullException>(() => EventAwaiter.WaitForEventAsync(
-            (Action<EventHandler>)null!,
-            h => { removeCount++; },
-            TimeSpan.FromSeconds(1)));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => EventAwaiter.WaitForEventAsync((Action<EventHandler>)null!, _ => removeCount++, TimeSpan.FromSeconds(1)));
 
         Assert.AreEqual(0, removeCount);
     }
@@ -263,10 +223,7 @@ public sealed class EventAwaiterTests
     {
         var addCount = 0;
 
-        await Assert.ThrowsAsync<ArgumentNullException>(() => EventAwaiter.WaitForEventAsync(
-            h => { addCount++; },
-            (Action<EventHandler>)null!,
-            TimeSpan.FromSeconds(1)));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => EventAwaiter.WaitForEventAsync(_ => addCount++, (Action<EventHandler>)null!, TimeSpan.FromSeconds(1)));
 
         Assert.AreEqual(0, addCount);
     }
@@ -277,10 +234,8 @@ public sealed class EventAwaiterTests
         var addCount = 0;
         var removeCount = 0;
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => EventAwaiter.WaitForEventAsync(
-            (Action<EventHandler>)(h => { addCount++; }),
-            (Action<EventHandler>)(h => { removeCount++; }),
-            TimeSpan.FromMilliseconds(-2)));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            EventAwaiter.WaitForEventAsync((EventHandler _) => addCount++, (EventHandler _) => removeCount++, TimeSpan.FromMilliseconds(-2)));
 
         Assert.AreEqual(0, addCount);
         Assert.AreEqual(0, removeCount);
@@ -291,12 +246,9 @@ public sealed class EventAwaiterTests
     {
         var source = new EventHandlerSource();
 
-        var result = await EventAwaiter.WaitForEventAsync(
-            h => source.Fired += h,
-            h => source.Fired -= h,
-            TimeSpan.Zero);
-
+        var result = await EventAwaiter.WaitForEventAsync(h => source.Fired += h, h => source.Fired -= h, TimeSpan.Zero);
         Assert.IsFalse(result);
+
         Assert.IsFalse(source.HasSubscribers);
     }
 
@@ -307,11 +259,7 @@ public sealed class EventAwaiterTests
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => EventAwaiter.WaitForEventAsync(
-            h => source.Fired += h,
-            h => source.Fired -= h,
-            TimeSpan.FromSeconds(1),
-            cts.Token));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => EventAwaiter.WaitForEventAsync(h => source.Fired += h, h => source.Fired -= h, TimeSpan.FromSeconds(1), cts.Token));
 
         Assert.AreEqual(0, source.AddCount);
         Assert.AreEqual(0, source.RemoveCount);
