@@ -96,7 +96,8 @@ namespace EventAwaiterKit
         /// Cleanup uses the captured SynchronizationContext when present; keep it alive and await asynchronously.
         /// Accessors must return promptly. A failed remover or rejected dispatch may leave the handler attached.
         /// </remarks>
-        public static Task<EventWaitResult<T>> WaitForEventAsync<T>(Action<Action<T>> addHandler, Action<Action<T>> removeHandler, TimeSpan timeout, CancellationToken cancellationToken = default)
+        public static Task<EventWaitResult<T>> WaitForEventAsync<T>(
+            Action<Action<T>> addHandler, Action<Action<T>> removeHandler, TimeSpan timeout, CancellationToken cancellationToken = default)
             => EventWait.WaitAsync(addHandler, removeHandler,
                 signal => value => signal(new EventWaitResult<T>(value)), default(EventWaitResult<T>), timeout, cancellationToken);
 
@@ -115,7 +116,8 @@ namespace EventAwaiterKit
         /// Cleanup uses the captured SynchronizationContext when present; keep it alive and await asynchronously.
         /// Accessors must return promptly. A failed remover or rejected dispatch may leave the handler attached.
         /// </remarks>
-        public static Task<EventWaitResult<T>> WaitForEventAsync<T>(Action<Action<T>> addHandler, Action<Action<T>> removeHandler, CancellationToken cancellationToken = default)
+        public static Task<EventWaitResult<T>> WaitForEventAsync<T>(
+            Action<Action<T>> addHandler, Action<Action<T>> removeHandler, CancellationToken cancellationToken = default)
             => WaitForEventAsync(addHandler, removeHandler, Timeout.InfiniteTimeSpan, cancellationToken);
 
         /// <summary>Waits for one event payload, or a timeout.</summary>
@@ -135,7 +137,8 @@ namespace EventAwaiterKit
         /// Cleanup uses the captured SynchronizationContext when present; keep it alive and await asynchronously.
         /// Accessors must return promptly. A failed remover or rejected dispatch may leave the handler attached.
         /// </remarks>
-        public static Task<EventWaitResult<TEventArgs>> WaitForEventAsync<TEventArgs>(Action<EventHandler<TEventArgs>> addHandler, Action<EventHandler<TEventArgs>> removeHandler, TimeSpan timeout, CancellationToken cancellationToken = default)
+        public static Task<EventWaitResult<TEventArgs>> WaitForEventAsync<TEventArgs>(
+            Action<EventHandler<TEventArgs>> addHandler, Action<EventHandler<TEventArgs>> removeHandler, TimeSpan timeout, CancellationToken cancellationToken = default)
             => EventWait.WaitAsync(addHandler, removeHandler,
                 signal => (sender, args) => signal(new EventWaitResult<TEventArgs>(args)), default(EventWaitResult<TEventArgs>), timeout, cancellationToken);
 
@@ -154,7 +157,8 @@ namespace EventAwaiterKit
         /// Cleanup uses the captured SynchronizationContext when present; keep it alive and await asynchronously.
         /// Accessors must return promptly. A failed remover or rejected dispatch may leave the handler attached.
         /// </remarks>
-        public static Task<EventWaitResult<TEventArgs>> WaitForEventAsync<TEventArgs>(Action<EventHandler<TEventArgs>> addHandler, Action<EventHandler<TEventArgs>> removeHandler, CancellationToken cancellationToken = default)
+        public static Task<EventWaitResult<TEventArgs>> WaitForEventAsync<TEventArgs>(
+            Action<EventHandler<TEventArgs>> addHandler, Action<EventHandler<TEventArgs>> removeHandler, CancellationToken cancellationToken = default)
             => WaitForEventAsync(addHandler, removeHandler, Timeout.InfiniteTimeSpan, cancellationToken);
     }
 }
