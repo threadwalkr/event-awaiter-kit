@@ -59,9 +59,22 @@ Events with another delegate type, such as `FileSystemEventHandler`, need an ada
 
 For timeout limits, cleanup errors, and UI-thread behavior, see the [lifecycle contract](LIFECYCLE.md).
 
-## Why supply add/remove operations instead of a delegate?
+## Why can't I just pass the event or a delegate?
 
-The helper creates a handler and needs to attach and detach that exact instance. A delegate alone does not identify the event accessors, so the two lambdas supply those operations for both ordinary events and custom callback registration APIs.
+In C#, you can't pass an event like `button.Click` directly to a method. Outside the class that declares the event, you can only subscribe to it using `+=` or unsubscribe from it using `-=`.
+
+Passing a delegate alone wouldn't solve this either. A delegate references a function that can be called, but it doesn't tell `WaitForEventAsync` which event to subscribe to or how to unsubscribe from it.
+
+For example, two different buttons can both have a `Click` event of the same delegate type. How would `WaitForEventAsync` know which button to listen to?
+
+That's where the two functions come in.
+
+- `handler => button.Click += handler` tells it how to start listening for clicks on that specific button.
+- `handler => button.Click -= handler` tells it how to stop listening.
+
+`WaitForEventAsync` creates its own event handler and passes it to both functions, ensuring that the same handler it adds is removed when the wait finishes.
+
+This approach also works with APIs that provide their own methods for registering and unregistering callbacks.
 
 ## Build, tests, and examples
 
